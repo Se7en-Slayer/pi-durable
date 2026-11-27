@@ -1,0 +1,173 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Advance Academia · Agent architecture</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f5ef;color:#192e32;margin:0;font:16px/1.5 system-ui}main{max-width:1320px;margin:auto;padding:3vw}h1{font:clamp(34px,5vw,62px)/1.1 Georgia;margin:0}h2{font:26px Georgia}h3{font-size:16px}header{border-bottom:2px solid #224247;margin-bottom:24px}small{color:#41565a}section{display:grid;grid-template-columns:minmax(0,2fr) minmax(245px,1fr);gap:24px}#map{position:relative;display:flex;flex-direction:column;gap:26px;align-self:start}article{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}button{position:relative;background:#fff;border:1px solid #869895;color:inherit;padding:9px 12px;border-radius:7px;cursor:pointer;font:inherit}button[aria-pressed=true]{background:#124d50;color:white}button.up{border:2px solid #327d60}button.down{border:2px dashed #8c561c}svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}aside{padding:0 22px 18px;background:white;border-top:4px solid #124d50;align-self:start}li{margin:5px 0}aside button{padding:0;border:0;text-decoration:underline;background:none;text-align:left}@media(max-width:760px){section{grid-template-columns:1fr}main{padding:16px}button{font-size:14px}}
+.view-tabs{display:flex;gap:8px;margin-bottom:20px}.view-tabs [aria-selected=true]{background:#124d50;color:white}main [hidden]{display:none}#technical-panel{max-width:78ch}.function-card{background:white;border:1px solid #869895;border-radius:7px}.function-card summary{padding:12px 16px;cursor:pointer;font-weight:600}.function-card dl{margin:0;padding:0 16px 16px}.function-card dt{font-weight:700;margin-top:12px}.function-card dd{margin-left:0}.view-tabs button:focus-visible,.function-card summary:focus-visible,[role=tabpanel]:focus-visible{outline:2px solid #124d50;outline-offset:3px}
+</style><main><header><small>Advance Academia</small><h1>Agent architecture</h1><p>Select a component to trace its inputs and downstream impact.</p></header>
+<div class="view-tabs" role="tablist" aria-label="Architecture views">
+  <button type="button" id="map-tab" role="tab" aria-selected="true" aria-controls="map-panel">Map</button>
+  <button type="button" id="technical-tab" role="tab" aria-selected="false" aria-controls="technical-panel" tabindex="-1">Technical</button>
+</div>
+<div id="map-panel" role="tabpanel" aria-labelledby="map-tab" tabindex="0"><section><div id="map"><svg aria-hidden="true"></svg></div><aside id="detail" aria-live="polite"></aside></section><p><small>Evidence snapshot · 25 November 2026. Verified live means an observed exchange. Implemented means the path exists in code. Planned means a design target. Arrows show inputs and downstream effects.</small></p></div>
+<div id="technical-panel" role="tabpanel" aria-labelledby="technical-tab" tabindex="0" hidden>
+  <h2>Current Pi call path</h2>
+  <details class="function-card">
+    <summary><code>boardSession()</code> · Resolve Pi task admission · Keep</summary>
+    <dl>
+      <dt>Purpose</dt>
+      <dd>Resolve the actual Pi session to its current Board task admission, or refuse an unavailable or ambiguous match. Membership alone does not reveal task scope or confer authority. Discovery does not change task state, holds, or assignments.</dd>
+      <dt>Implementation</dt>
+      <dd><code>boardSession</code> reads the Pi session ID, looks up the Herdr terminal generation and asks the Board for matching assignments. Callers can list matches or request one exact assignment. <a href="../../extensions/team-receipt.js">Pi receipt extension</a></dd>
+      <dt>Callers and dependencies</dt>
+      <dd>The production Pi launcher loads the receipt extension. Startup, task output, completion, coverage and listener hooks share the same discovery path. The Python CLI reads current assignments from SQLite. <a href="../../bin/pi-code.mjs">Launcher</a> · <a href="board_receipt.py">Receipt CLI</a> · <a href="board_local_actor.py">Owner lookup</a></dd>
+      <dt>Affected agents</dt>
+      <dd>Engineering, Research, Watchdog and CoS use this path when the extension is loaded. A reassignment changes which Pi session receives the task.</dd>
+      <dt>Evidence</dt>
+      <dd>The disposable Board tests cover dedicated first assignment, rediscovery after reconnect, stale ownership, CoS acknowledgment and verified closure. <a href="runtime/test_local_receipt_route.py">Owner routing regression</a> · <a href="../../server/team-receipt.test.mjs">Pi integration tests</a></dd>
+      <dt>Cost</dt>
+      <dd>Discovery invokes Herdr and the Python Board CLI. Latency and polling cost have yet to be measured.</dd>
+      <dt>Verdict: Keep</dt>
+      <dd>It binds multiple Pi callers to one current admission check and declines ambiguous matches. Revisit simplification if profiling shows material overhead and a narrower path independently preserves caller behavior, stale and wrong-session refusal, and read-only discovery.</dd>
+    </dl>
+  </details>
+  <details class="function-card" style="margin-top:12px">
+    <summary><code>makeOwningTimer()</code> · Agent-local self-healing · Unproven</summary>
+    <dl>
+      <dt>Purpose</dt>
+      <dd>Schedule a guarded wake inside its owning Pi session from a fresh local idle episode and current Board eligibility. The intended recovery checks an assigned task at 180 seconds; ordinary reflection is due after 900 seconds idle with no assignment, including agents with no prior recovery. Watchdog verified zero prompts at 899,999 simulated milliseconds, one persisted input at 900,000, and zero repeats on reattachment. Reflection currently records its claim in the Pi transcript. Fresh-process restart remains unverified. A live launcher trial is pending. A wake grants no work authority.</dd>
+      <dt>Implementation and callers</dt>
+      <dd><a href="owning-agent-timer-candidate/extension.mjs">owning-agent-timer-candidate/extension.mjs</a>, <code>makeOwningTimer</code>, lines 85–203 in the sealed fixture snapshot. The default <code>observeOnly</code> entry (220–226) has no wake authority. The explicit <a href="owning-agent-timer-candidate/commissioned.mjs">commissioned composition</a> (43–end, call at 61) supplies the final Board check. The <a href="../../bin/pi-code.mjs">production Pi launcher</a> loads the team receipt extension. Its extension list omits this timer. The linked pilot asks the recipient to return a marker and forbids tool use, so it cannot demonstrate assigned work advancing.</dd>
+      <dt>Dependencies and affected agents</dt>
+      <dd>The patched Pi TUI guard, monotonic clock, <a href="owning-agent-timer-candidate/board_read.py">read-only Board eligibility</a>, and the pinned local transcript. Claims, persisted inputs, and settled runs are separate records. The planned recovery affects only the exactly authorized Pi task owner; an unassigned reflection would stay in that same eligible recipient. This is not a roster-wide rollout.</dd>
+      <dt>Isolated evidence</dt>
+      <dd><a href="self-healing-paired-pilot-2026-11-26/RESULT.md">Matched isolated pilot</a>: with no Hermes wake in either arm, the same eligible accepted child produced 0 recipient invocations with fallback off and 1 with fallback on at 180,000 ms simulated time (0 at 179,999 ms). The guarded input persisted. Held and Working produced 0 in both arms; a fresh host reopening the exact transcript added no invocation by the next deadline. The staged Pi used a deterministic fixture model, not a live agent or Hermes transport.</dd>
+      <dt>Lifecycle and live blocker</dt>
+      <dd>A separate fixture actor appended progress and a receipt after the wake. Independent SQLite readback found that only its later verified closure moved the treated task from <code>pending_intake</code> to <code>complete</code>. The timer did not make that change. A live positive still needs exact approved commissioning for a managed Pi, actual recipient evidence, and independently confirmed useful work; healthy Hermes overlap was not measured.</dd>
+      <dt>Cost and comprehension</dt>
+      <dd>Runtime cost and time to verified progress are unknown. The earlier <a href="evidence/reading-pilot/self-healing-trial-score.md">first answer scored 3/6</a> and <a href="evidence/reading-pilot/self-healing-calibration-result.md">all six calibration answers missed the predeclared pass threshold</a>. Those reading results remain separate; reliable reading capacity <var>A</var> is unknown.</dd>
+      <dt>Verdict: Unproven</dt>
+      <dd>The isolated delivery and restart checks passed, but useful live progress remains unproven. Reassess after an approved managed Pi run shows real recipient activity, independently verified work on the same assignment, and repeatable benefit under a controlled Hermes comparison. A claim, transport return, or test-actor update is not that evidence.</dd>
+    </dl>
+  </details>
+</div></main>
+<script>
+const rows=[
+['Board','Telegram','GitHub'],['SQLite Board','Hermes','Task listener'],
+['CoS','Qwen','oMLX'],['Engineering','Research','Watchdog','HR'],
+['Pi-Durable','Herdr CLI','Codex CLI','Verification receipts'],
+['Pi agent process','3-minute recovery','15-minute reflection','Versioned environment']];
+const live='🟢 Verified live',code='🟠 Implemented · limited verification',plan='⚪ Planned';
+const edges=[
+['Board','Telegram','Private decision in the dedicated coordinator chat',live],
+['Telegram','Hermes','Private Board tap reached the coordinator',live],
+['Hermes','SQLite Board','Records the exact human decision for its request',live],
+['Hermes','Telegram','Publishes the reviewed request with Approve, Decline and Change Request buttons',code],
+['SQLite Board','Hermes','Reads enrolled goals, current owners, holds and task proofs',live],
+['Herdr CLI','Hermes','Supplies terminal state for monitoring',code],
+['Hermes','CoS','Guarded handoff requires a matching enrolled task proof. Zero proofs at snapshot',code],
+...['Engineering','Research','Watchdog','CoS'].map(n=>['SQLite Board',n,'Each company profile can query the same task. Writes use the current assignment and role.',live]),
+['Engineering','SQLite Board','Posted a blocked outcome with its original receipt',live],
+['Hermes','CoS','Hermes posts a proposal ID on the parent task stream for CoS. Replay keeps the same question. Tested with an isolated Board',code],
+['CoS','SQLite Board','CoS acceptance creates one pending item under the same goal. It inherits the parent worker; dispatch and assignment admission remain separate. Tested on an isolated Board',code],
+['CoS','SQLite Board','Acknowledged that receipt once and recorded verified closure',live],
+...['Research','Watchdog'].map(n=>[n,'SQLite Board','An admitted task owner can post progress or an outcome. Live write by this role unverified',code]),
+['SQLite Board','Task listener','Delivers task events in order and persists each subscriber’s acknowledgment cursor',live],
+['Task listener','CoS','Earlier task received the blocked result and follow-up and exited on closure. On 26 Nov the current architecture assignment had zero subscriber cursors and only an owner-rebind grant.',live],
+...['Engineering','Research','Watchdog'].map(n=>['Task listener',n,'Available to an admitted subscriber on its exact task',code]),
+['GitHub','SQLite Board','Two repository heads retained for the local commit monitor',live],
+['GitHub','Hermes','Read-policy and repository inspection supported',code],
+['oMLX','Qwen','Local inference endpoint tested on this Mac',live],
+['SQLite Board','Hermes','The installed Hermes LaunchAgent observes agent-architecture-overhaul under aa-board-2026-11-25. Its --observe-only mode logs Board events and owner idle signals. It sends no follow-ups.',code],
+['Hermes','Qwen','The coordinator profile provides a task query tool for state, owner, holds and latest event. A local test passed actual Board query data to Qwen and checked the returned state and owner',code],
+['Qwen','Hermes','Local Qwen is configured for coordinator responses. Hermes owns messaging; CoS controls task acceptance. For an ambiguous reminder, Qwen selects a fixed phrase. Routine reminders skip inference; a model outage uses the template',code],
+...['CoS','Engineering','Research','Watchdog'].map(n=>['Hermes',n,'Target: one reminder per eligible idle episode for the current owner. Watchdog verified that the isolated shared claim prevents replay after a hold is released. In the revised fixture, two workers submitted the same claim before the final Board read lock. One obtained the ticket and Pi accepted one prompt. Separate isolated runs linked an owner decision and the simulated 180-second local timer to one Pi input and one Board progress receipt each. The isolated migration allowed one unheld assignment through the monitor and automatic listener. One simulated model turn produced Board progress 876ec335f1c34cf1641f218e328c17ca. That trial ended at progress; CoS review and closure were outside the trial. Autonomous Hermes follow-up and live timer delivery remain unverified.',code]),
+['SQLite Board','Pi agent process','The agent reads its current identity, assignment and holds from the shared Board.',plan],
+...['CoS','Engineering','Research','Watchdog'].map(n=>[n,'Pi agent process','Each role uses the same extension in its own Pi process.',plan]),
+['Pi agent process','3-minute recovery','The local timer starts a turn when this agent is idle and its assigned work can advance.',plan],
+['Pi agent process','15-minute reflection','The local timer starts a reflection turn when this agent is idle, including CoS and agents without an assignment.',plan],
+['Pi-Durable','Verification receipts','Task execution produces verification evidence',code],
+['Engineering','Pi-Durable','Executes authorized engineering assignments',code],
+['Verification receipts','Watchdog','Evidence for checking outcomes',live],
+['Watchdog','Engineering','Checker findings go directly to the maker for another iteration on the same task. The existing coding workflow returns eligible FIX outcomes to READY.',code],
+['Engineering','CoS','Page CoS with the checked result or a blocker requiring judgment. CoS accepts or returns the work with direction.',plan],
+['Watchdog','CoS','Reported independent verification of the CLI recovery',live],
+['Verification receipts','HR','Intended input to performance evaluation',plan],
+['HR','CoS','Evaluation findings; no HR session on the current roster',plan],
+...['Engineering','Research','Watchdog'].map(n=>['CoS',n,'Team assignment and oversight',live]),
+['CoS','HR','Company role outside the current roster',plan],
+...['CoS','Engineering','Watchdog'].map(n=>['Herdr CLI',n,'Registered interactive Pi session',live]),
+...['CoS','Hermes','Engineering','Research','Watchdog','HR','Pi-Durable','Herdr CLI','oMLX'].map(n=>['Versioned environment',n,'Target for reproducible release and restoration',plan])];
+const sources = {
+  'Board':['Advance Academia Board','board.py'], 'Telegram':['Telegram Bot API / python-telegram-bot','monitor_transport.py'],
+  'GitHub':['GitHub REST API','github.py'], 'SQLite Board':['SQLite / Python sqlite3','board_read.py'],
+  'Hermes':['Hermes Agent / AA monitor','monitor.py'], 'Task listener':['AA Board receipt CLI','board_receipt.py'],
+  'CoS':['AA agent teams','task_proposals.py'], 'Qwen':['Local Qwen via oMLX','hermes_wording.py'],
+  'oMLX':['Local oMLX inference service','hermes_wording.py'], 'Engineering':['AA Pi team extension','../../extensions/team-receipt.js'],
+  'Research':['AA Pi team extension','../../extensions/team-receipt.js'], 'Watchdog':['AA Pi team extension','../../extensions/team-receipt.js'],
+  'HR':['AA role specification','../../skills/agent-teams/HR.md'], 'Pi-Durable':['Pi-Durable project','../../README.md'],
+  'Herdr CLI':['Herdr event interface','herdr_events.py'], 'Codex CLI':['Codex via Herdr','runtime/aa_board_runtime.py'],
+  'Verification receipts':['AA Board completion interface','board_completion.py'],
+  '3-minute recovery':['Agent-local timer design','owning-agent-timer-2026-11-26.md'], '15-minute reflection':['Agent-local timer design','owning-agent-timer-2026-11-26.md'],
+  'Pi agent process':['Shared Pi extension design','owning-agent-timer-2026-11-26.md'], 'Versioned environment':['AA architecture target',null]
+};
+const map=document.querySelector('#map'),svg=map.querySelector('svg'),detail=document.querySelector('#detail'),buttons=new Map();
+let selected='SQLite Board';
+function button(name){const b=document.createElement('button');b.textContent=name;b.onclick=()=>select(name);return b}
+for(const row of rows){const a=document.createElement('article');for(const name of row){const b=button(name);buttons.set(name,b);a.append(b)}map.append(a)}
+function draw(){svg.replaceChildren();const box=map.getBoundingClientRect();for(const [a,b] of edges){if(a!==selected&&b!==selected)continue;const x=buttons.get(a).getBoundingClientRect(),y=buttons.get(b).getBoundingClientRect();const line=document.createElementNS('http://www.w3.org/2000/svg','line');for(const [key,v] of Object.entries({x1:x.left+x.width/2-box.left,y1:x.top+x.height/2-box.top,x2:y.left+y.width/2-box.left,y2:y.top+y.height/2-box.top,stroke:b===selected?'#327d60':'#8c561c','stroke-dasharray':b===selected?'':'4 3'}))line.setAttribute(key,v);svg.append(line)}}
+function select(n){selected=n;detail.replaceChildren();const title=document.createElement('h2');title.textContent=n;detail.append(title);
+for(const [name,b] of buttons){b.setAttribute('aria-pressed',String(name===n));b.className=edges.some(([a,z])=>a===name&&z===n)?'up':edges.some(([a,z])=>a===n&&z===name)?'down':''}
+const [origin,file]=sources[n];
+const source=document.createElement('p');source.append('Source · '+origin);
+if(file){const link=document.createElement('a');link.href=file;link.textContent=file.split('/').pop();source.append(' · ',link)}
+detail.append(source);
+if(n==='SQLite Board'){const note=document.createElement('p');note.textContent='Roster snapshot · 9 Pi sessions: 6 Engineering, 1 Research, 1 Watchdog and 1 CoS.';detail.append(note)}
+for(const [heading,index] of [['Inputs',1],['Direct impact',0]]){
+  const h=document.createElement('h3');h.textContent=heading;detail.append(h);
+  const relations=new Map();
+  for(const edge of edges.filter(edge=>edge[index]===n)){
+    const peer=edge[1-index], fact=edge[3]+' · '+edge[2];
+    if(!relations.has(fact))relations.set(fact,new Set());
+    relations.get(fact).add(peer);
+  }
+  const groups=new Map();
+  for(const [fact,neighbors] of relations){
+    const peers=[...neighbors].sort(),key=JSON.stringify(peers);
+    if(!groups.has(key))groups.set(key,{peers,facts:[]});
+    groups.get(key).facts.push(fact);
+  }
+  for(const {peers,facts} of groups.values()){
+    const block=document.createElement('div');
+    for(const peer of peers)block.append(button(peer),' ');
+    const list=document.createElement('ul');
+    for(const fact of facts){const li=document.createElement('li');li.textContent=fact;list.append(li)}
+    block.append(list);detail.append(block);
+  }
+  if(!groups.size)detail.append('None mapped.');
+}
+draw()}
+select(selected);new ResizeObserver(draw).observe(map);
+</script>
+<script>
+const viewTabs=[...document.querySelectorAll('.view-tabs [role=tab]')];
+function showView(active){
+  for(const tab of viewTabs){
+    const current=tab===active;
+    tab.setAttribute('aria-selected',String(current));
+    tab.tabIndex=current?0:-1;
+    document.getElementById(tab.getAttribute('aria-controls')).hidden=!current;
+  }
+  if(active.id==='map-tab')draw();
+}
+for(const [index,tab] of viewTabs.entries()){
+  tab.addEventListener('click',()=>showView(tab));
+  tab.addEventListener('keydown',event=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    event.preventDefault();
+    const next=viewTabs[event.key==='Home'?0:event.key==='End'?viewTabs.length-1:
+      (index+(event.key==='ArrowRight'?1:-1)+viewTabs.length)%viewTabs.length];
+    showView(next);
+    next.focus();
+  });
+}
+</script></html>
